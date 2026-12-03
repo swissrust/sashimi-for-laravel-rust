@@ -6,8 +6,25 @@
 
 Models without a database for [Laravel for Rust](https://laravel.com/rust) applications. Countries, plans, categories: rows that live in your code or in a JSON or CSV file, typed, indexed, and in memory.
 
+Your checkout form has a select box of countries. The usual way is a `countries` table, a migration, a seeder that every environment has to run, and a query on each request, all for rows that only change when you deploy. With Sashimi the rows are a file in your repository:
+
+```csv
+code,name,dial,eu
+CH,Switzerland,0041,false
+DE,Germany,0049,true
+FR,France,0033,true
+```
+
 ```rust
 use sashimi::Model;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Country {
+    pub code: String,
+    pub name: String,
+    pub dial: String,
+    pub eu: bool,
+}
 
 impl Model for Country {
     type Key = String;
@@ -23,10 +40,21 @@ impl Model for Country {
 ```
 
 ```rust
-Country::find("CH");
-Country::filter(|country| country.eu);
-Country::all();
+Country::all();                                           // the three rows, for the select box
+Country::find("CH").map(|country| country.name.as_str()); // Some("Switzerland")
+Country::filter(|country| country.eu).len();              // 2: Germany and France
 ```
+
+A form that names a country is checked against the same rows. `XX` is refused with *The selected country is invalid.*:
+
+```rust
+#[validate(required, sashimi::exists::<Country>())]
+country: String,
+```
+
+No table, no migration, no seeder, and no query: a lookup is a hash map in memory. A mistake in the file panics the first time the model is read, and names the line, so one test that reads the model catches it before a deploy.
+
+It is for rows that only change with a deploy. Rows that users or admins change, or more than some thousands of them, belong in the database: see [What it doesn't do](#what-it-doesnt-do).
 
 - [Why](#why)
 - [Installation](#installation)
@@ -171,7 +199,7 @@ What comes back is a reference that lives as long as the application: there is n
 let names: Vec<&str> = Country::all().iter().map(|country| country.name.as_str()).collect();
 ```
 
-A model with an `i64` key is asked with a reference: `Plan::find(&2)`.
+A model with an `i64` key is asked with a reference: `find(&2)`.
 
 ## In handlers
 
@@ -183,10 +211,20 @@ pub async fn show(Params(code): Params<String>) -> laravel::Result<Json<&'static
 }
 ```
 
-A select box gets every row:
+Routed as `/countries/{code}`, `/countries/FR` answers with the row, and `/countries/XX` with a 404:
+
+```json
+{ "code": "FR", "name": "France", "dial": "0033", "eu": true }
+```
+
+A select box gets every row. With [Inertia](https://github.com/laravel/rust-framework/blob/0.x/docs/inertia.md):
 
 ```rust
-inertia::render("Addresses/Create", props! { "countries" => Country::all() })
+use laravel::inertia::{self, Page, props};
+
+pub async fn create() -> Page {
+    inertia::render("Addresses/Create", props! { "countries" => Country::all() })
+}
 ```
 
 ## Validation
@@ -195,17 +233,29 @@ inertia::render("Addresses/Create", props! { "countries" => Country::all() })
 
 ```rust
 #[laravel::input]
+#[validate(anyone)]
 pub struct StoreAddress {
     #[validate(required, sashimi::exists::<Country>())]
     country: String,
 }
 ```
 
-A value that isn't a key is refused with *The selected country is invalid.* A missing value passes, so combine the rule with `required`. Keys are compared as text, so a model with a number as its key is matched by `7` and by `"7"`.
+`#[validate(anyone)]` says who may submit the form. The framework asks every input type for it, and a handler that takes `Valid<StoreAddress>` doesn't compile without it.
+
+Submitting `{ "country": "XX" }` as JSON is answered with a 422:
+
+```json
+{
+  "message": "The selected country is invalid.",
+  "errors": { "country": ["The selected country is invalid."] }
+}
+```
+
+A missing value passes, so combine the rule with `required`. Keys are compared as text, so a model with a number as its key is matched by `7` and by `"7"`.
 
 ## Relationships
 
-A relationship is a method:
+A relationship is a method. Here an `Address` has a `country_code: String`, and a `Plan` lists the codes of the countries it is sold in as `countries: Vec<&'static str>`:
 
 ```rust
 impl Address {
@@ -232,10 +282,15 @@ sashimi::show::<Country>("countries");
 sashimi::show::<Plan>("plans");
 ```
 
-Shown models need `serde::Serialize`. They are listed by:
+Call `show` before the application is created, or in a service provider's `register`. A shown model needs `serde::Serialize`, so the `Plan` above gets a `#[derive(serde::Serialize)]`. `laravel sashimi:list` lists them:
 
-```sh
-laravel sashimi:list
+```text
+┌───────────┬─────────┬──────┬──────────────────────┐
+│ Name      ┆ Model   ┆ Rows ┆ Fields               │
+╞═══════════╪═════════╪══════╪══════════════════════╡
+│ countries ┆ Country ┆ 3    ┆ code, name, dial, eu │
+│ plans     ┆ Plan    ┆ 2    ┆ slug, name, seats    │
+└───────────┴─────────┴──────┴──────────────────────┘
 ```
 
 With the [MCP package](https://crates.io/crates/mcp-for-laravel-rust), agents such as Claude Code can read them:
@@ -244,6 +299,16 @@ With the [MCP package](https://crates.io/crates/mcp-for-laravel-rust), agents su
 | --- | --- |
 | `sashimi_models` | The shown models: name, type, fields, number of rows |
 | `sashimi_rows` | The rows of one: all, the one with a key, or the ones that contain a text |
+
+`sashimi_rows` takes the model's name as `model`, and optionally a `key` or a `search` text. It answers with at most 200 rows. Asked for `{ "model": "countries", "search": "germ" }`, it answers:
+
+```json
+{
+  "model": "countries",
+  "matching": 1,
+  "rows": [{ "code": "DE", "name": "Germany", "dial": "0049", "eu": true }]
+}
+```
 
 So an agent that writes a form knows which plans exist, instead of guessing. Don't show a model whose rows hold something that isn't for everyone who can reach your MCP server.
 
