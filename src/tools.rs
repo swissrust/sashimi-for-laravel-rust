@@ -16,6 +16,7 @@ pub(crate) fn register() {
         )
         .closed_world()
         .idempotent()
+        .requires("sashimi.read")
         .handle(|_| async {
             let models: Vec<Value> = crate::tables::shown()
                 .into_iter()
@@ -39,6 +40,7 @@ pub(crate) fn register() {
         .optional_text("search", "Only rows that contain this text in any field, whatever the case.")
         .closed_world()
         .idempotent()
+        .requires("sashimi.read")
         .handle(|arguments| async move {
             let name = arguments["model"].as_str().unwrap_or_default();
             let shown = crate::tables::shown();

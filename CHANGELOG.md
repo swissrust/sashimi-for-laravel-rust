@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- The tools for agents need an ability from callers with a token of their own: `sashimi.read` for `sashimi_models`, `sashimi_rows`. Nothing changes for `MCP_TOKEN` and for `mcp:serve`.
+- Needs MCP for Laravel Rust 1.2.
+
 ## 0.1.0
 
 - `Model`: a key and rows, with `all`, `find`, `find_or_fail`, `has`, `filter`, `first`, `count`, and `keys`, answered from memory with references that live as long as the application.

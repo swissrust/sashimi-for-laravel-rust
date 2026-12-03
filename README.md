@@ -247,6 +247,8 @@ With the [MCP package](https://crates.io/crates/mcp-for-laravel-rust), agents su
 
 So an agent that writes a form knows which plans exist, instead of guessing. Don't show a model whose rows hold something that isn't for everyone who can reach your MCP server.
 
+A caller with a token of its own (`MCP_TOKENS`) needs an ability for these tools: `sashimi.read` for `sashimi_models`, `sashimi_rows`. The owner of `MCP_TOKEN` and `mcp:serve` at the terminal may call them all.
+
 The package ships an [agent skill](https://agentskills.io), which `laravel mcp:install` writes to `.agents/skills`.
 
 ## Mistakes in the data
