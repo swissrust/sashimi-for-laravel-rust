@@ -1,6 +1,6 @@
 [package]
 name = "sashimi-for-laravel-rust"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Models without a database for Laravel for Rust applications: rows that live in your code or in a JSON or CSV file, typed, indexed, and in memory."
@@ -16,8 +16,8 @@ include = ["/src/**", "/skills/**", "/Cargo.toml", "/README.md", "/LICENSE.md", 
 name = "sashimi"
 
 [dependencies]
-laravel-rust = { version = "0.1", default-features = false }
-mcp-for-laravel-rust = "1.2.0"
+laravel-rust = { version = "0.2", default-features = false }
+mcp-for-laravel-rust = "2.0.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
